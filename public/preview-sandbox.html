@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SiteRay Sandbox Preview</title>
+    <style>
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        min-height: 100px;
+        overflow-x: hidden;
+        overflow-y: hidden;
+        background: transparent;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      #mount {
+        width: 1280px;
+        transform-origin: top left;
+      }
+      .siteray-sandbox-error {
+        padding: 16px;
+        margin: 12px;
+        border: 1px solid #d97706;
+        border-radius: 8px;
+        background: #fef3c7;
+        color: #78350f;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="mount"></div>
+    <script>
+      (function () {
+        var mount = document.getElementById('mount');
+        var resizeObserver = null;
+        var lastHeight = 0;
+
+        function reportHeight() {
+          if (!mount) return;
+          var rect = mount.getBoundingClientRect();
+          var natural = Math.max(mount.scrollHeight || 0, Math.ceil(rect.height || 0), 120);
+          if (Math.abs(natural - lastHeight) >= 2) {
+            lastHeight = natural;
+            try {
+              window.parent.postMessage({ type: 'PREVIEW_HEIGHT', height: natural }, '*');
+            } catch (_) {
+              // ignore messaging errors
+            }
+          }
+        }
+
+        function attachSafetyInterceptors(root) {
+          root.addEventListener(
+            'click',
+            function (e) {
+              var target = e.target;
+              if (!target || typeof target.closest !== 'function') return;
+              var anchor = target.closest('a');
+              if (anchor) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            },
+            true
+          );
+          root.addEventListener(
+            'submit',
+            function (e) {
+              e.preventDefault();
+              e.stopPropagation();
+            },
+            true
+          );
+        }
+
+        attachSafetyInterceptors(mount);
+
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(function () {
+            reportHeight();
+          });
+          resizeObserver.observe(mount);
+        }
+
+        if (typeof MutationObserver !== 'undefined') {
+          var mo = new MutationObserver(function () {
+            window.requestAnimationFrame(reportHeight);
+          });
+          mo.observe(mount, { childList: true, subtree: true, attributes: true });
+        }
+
+        function renderBlock(html, viewportWidth) {
+          var width = typeof viewportWidth === 'number' && viewportWidth > 0 ? viewportWidth : 1280;
+          mount.style.width = width + 'px';
+          mount.innerHTML = '';
+          lastHeight = 0;
+
+          if (!html) {
+            reportHeight();
+            return;
+          }
+
+          var temp = document.createElement('div');
+          temp.innerHTML = html;
+
+          // Separate inline scripts so we can execute them explicitly after mounting DOM nodes
+          var scripts = [];
+          temp.querySelectorAll('script').forEach(function (scr) {
+            if (!scr.getAttribute('src') && scr.textContent && scr.textContent.trim()) {
+              scripts.push(scr.textContent);
+            }
+            scr.parentNode && scr.parentNode.removeChild(scr);
+          });
+
+          // Enforce no-referrer on images and disable navigation targets
+          temp.querySelectorAll('img').forEach(function (img) {
+            img.setAttribute('referrerpolicy', 'no-referrer');
+            img.addEventListener('load', reportHeight);
+            img.addEventListener('error', reportHeight);
+          });
+          temp.querySelectorAll('a').forEach(function (a) {
+            var href = a.getAttribute('href') || '';
+            if (href.trim().toLowerCase().indexOf('javascript:') === 0) {
+              a.removeAttribute('href');
+            }
+            a.removeAttribute('target');
+          });
+
+          while (temp.firstChild) {
+            mount.appendChild(temp.firstChild);
+          }
+
+          // Execute safe inline scripts in isolated IIFEs
+          scripts.forEach(function (code) {
+            try {
+              var s = document.createElement('script');
+              s.textContent = '(function(){\n' + code + '\n})();';
+              mount.appendChild(s);
+            } catch (err) {
+              var box = document.createElement('div');
+              box.className = 'siteray-sandbox-error';
+              box.textContent = 'Ошибка скрипта превью: ' + (err && err.message ? err.message : String(err));
+              mount.appendChild(box);
+            }
+          });
+
+          // Re-report height after layout and animations settle
+          window.requestAnimationFrame(reportHeight);
+          window.setTimeout(reportHeight, 120);
+          window.setTimeout(reportHeight, 450);
+        }
+
+        window.addEventListener('message', function (event) {
+          var data = event.data;
+          if (!data || typeof data !== 'object') return;
+          if (data.type === 'RENDER_BLOCK') {
+            renderBlock(String(data.html || ''), Number(data.viewportWidth) || 1280);
+          } else if (data.type === 'REQUEST_HEIGHT') {
+            lastHeight = 0;
+            reportHeight();
+          }
+        });
+
+        try {
+          window.parent.postMessage({ type: 'SANDBOX_READY' }, '*');
+        } catch (_) {
+          // ignore
+        }
+      })();
+    </script>
+  </body>
+</html>
