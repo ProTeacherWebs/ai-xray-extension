@@ -76,7 +76,6 @@ export async function callOpenAIText(req: OpenAITextRequest): Promise<string> {
   const body: Record<string, unknown> = {
     model: req.model,
     messages,
-    temperature: req.temperature ?? 0.3,
   };
   if (req.jsonMode) {
     body.response_format = { type: 'json_object' };
@@ -130,7 +129,6 @@ export async function callOpenAIVision(req: OpenAIVisionRequest): Promise<string
   const body: Record<string, unknown> = {
     model: req.model,
     messages,
-    temperature: req.temperature ?? 0.2,
   };
   if (req.jsonMode) {
     body.response_format = { type: 'json_object' };
@@ -181,7 +179,6 @@ export async function streamOpenAIChat(req: OpenAIStreamRequest): Promise<string
     body: JSON.stringify({
       model: req.model,
       messages,
-      temperature: req.temperature ?? 0.25,
       stream: true,
     }),
     signal: req.signal,
@@ -246,7 +243,6 @@ export async function testOpenAIKey(params: {
       apiKey: params.apiKey,
       model: params.model,
       userPrompt: 'Ответь одним словом: OK',
-      temperature: 0,
       baseUrl: params.baseUrl,
     });
     return { ok: true, latencyMs: Date.now() - started, model: params.model };
