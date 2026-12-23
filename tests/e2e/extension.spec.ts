@@ -46,7 +46,7 @@ async function seedExtensionSettings(
           geminiApiKey: 'test-gemini-key',
           geminiModel: 'gemini-2.5-flash',
           openaiApiKey: 'sk-test-openai-key',
-          openaiModel: 'gpt-4o-mini',
+          openaiModel: 'gpt-6-luna',
           groqApiKey: 'test-groq-key',
           groqModel: 'openai/gpt-oss-120b',
           selectionMenuEnabled: true,

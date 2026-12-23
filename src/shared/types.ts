@@ -1,6 +1,6 @@
 export type LLMProvider = 'gemini' | 'openai' | 'groq';
 export type GeminiModel = 'gemini-2.5-flash' | 'gemini-3.1-flash-lite';
-export type OpenAIModel = 'gpt-4o-mini' | 'gpt-4.1-mini' | 'gpt-4o';
+export type OpenAIModel = 'gpt-6-luna' | 'gpt-5.6-luna';
 export type GroqModel = 'openai/gpt-oss-120b';
 
 export function formatProviderName(provider: LLMProvider): string {

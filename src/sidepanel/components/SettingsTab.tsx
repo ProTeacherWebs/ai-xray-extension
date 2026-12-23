@@ -255,9 +255,8 @@ export function SettingsTab({ settings, activeTabUrl, onUpdateSettings }: Settin
             onChange={(e) => void onUpdateSettings({ openaiModel: e.target.value as OpenAIModel })}
             className="sr-input"
           >
-            <option value="gpt-4o-mini">gpt-4o-mini</option>
-            <option value="gpt-4.1-mini">gpt-4.1-mini</option>
-            <option value="gpt-4o">gpt-4o</option>
+            <option value="gpt-6-luna">gpt-6-luna</option>
+            <option value="gpt-5.6-luna">gpt-5.6-luna</option>
           </select>
         </div>
 

@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash',
   openaiApiKey: '',
-  openaiModel: 'gpt-4o-mini',
+  openaiModel: 'gpt-6-luna',
   groqApiKey: '',
   groqModel: 'openai/gpt-oss-120b',
   selectionMenuEnabled: true,
@@ -26,9 +26,16 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
 };
 
 export function mergeSettings(raw: Partial<ExtensionSettings> | undefined): ExtensionSettings {
+  const validOpenAIModels = ['gpt-6-luna', 'gpt-5.6-luna'] as const;
+  const openaiModel =
+    raw?.openaiModel && validOpenAIModels.includes(raw.openaiModel)
+      ? raw.openaiModel
+      : DEFAULT_SETTINGS.openaiModel;
+
   return {
     ...DEFAULT_SETTINGS,
     ...(raw ?? {}),
+    openaiModel,
     disabledDomains: Array.isArray(raw?.disabledDomains) ? raw.disabledDomains : [],
     customApiBaseUrls: {
       ...(raw?.customApiBaseUrls ?? {}),
