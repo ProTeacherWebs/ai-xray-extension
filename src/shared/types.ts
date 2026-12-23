@@ -1,6 +1,18 @@
-export type LLMProvider = 'gemini' | 'groq';
+export type LLMProvider = 'gemini' | 'openai' | 'groq';
 export type GeminiModel = 'gemini-2.5-flash' | 'gemini-3.1-flash-lite';
+export type OpenAIModel = 'gpt-4o-mini' | 'gpt-4.1-mini' | 'gpt-4o';
 export type GroqModel = 'openai/gpt-oss-120b';
+
+export function formatProviderName(provider: LLMProvider): string {
+  switch (provider) {
+    case 'gemini':
+      return 'Gemini';
+    case 'openai':
+      return 'OpenAI GPT';
+    case 'groq':
+      return 'Groq';
+  }
+}
 export type TranslateLang = 'RU' | 'UZ' | 'EN';
 export type SelectionActionType = 'explain' | 'translate' | 'catch' | 'to-chat';
 export type ThemeMode = 'light' | 'dark';
@@ -15,6 +27,7 @@ export type BlockCategory =
 
 export interface CustomApiBaseUrls {
   gemini?: string;
+  openai?: string;
   groq?: string;
 }
 
@@ -23,6 +36,8 @@ export interface ExtensionSettings {
   autoFallback: boolean;
   geminiApiKey: string;
   geminiModel: GeminiModel;
+  openaiApiKey: string;
+  openaiModel: OpenAIModel;
   groqApiKey: string;
   groqModel: GroqModel;
   selectionMenuEnabled: boolean;

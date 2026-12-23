@@ -7,7 +7,12 @@ import {
   saveSettings,
   SETTINGS_KEY,
 } from '../shared/storage';
-import type { CapturedBlockData, ExtensionSettings, PendingChatSelection } from '../shared/types';
+import {
+  formatProviderName,
+  type CapturedBlockData,
+  type ExtensionSettings,
+  type PendingChatSelection,
+} from '../shared/types';
 import { getHostname, isProtectedUrl } from '../shared/url';
 import { ClipperTab } from './components/ClipperTab';
 import { CompareTab } from './components/CompareTab';
@@ -104,7 +109,9 @@ export function App() {
   const hasActiveKey =
     settings.provider === 'gemini'
       ? Boolean(settings.geminiApiKey.trim())
-      : Boolean(settings.groqApiKey.trim());
+      : settings.provider === 'openai'
+        ? Boolean(settings.openaiApiKey.trim())
+        : Boolean(settings.groqApiKey.trim());
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -143,7 +150,7 @@ export function App() {
             }}
             title="Настройки LLM-провайдера"
           >
-            {settings.provider === 'gemini' ? 'Gemini' : 'Groq'}
+            {formatProviderName(settings.provider)}
             {!hasActiveKey ? ' · нет ключа' : ''}
           </button>
 

@@ -1,6 +1,12 @@
-import type { ChatMessage, ExtensionSettings, LLMProvider } from '../../shared/types';
+import {
+  formatProviderName,
+  type ChatMessage,
+  type ExtensionSettings,
+  type LLMProvider,
+} from '../../shared/types';
 import { callGeminiText, callGeminiVision, streamGeminiChat } from './gemini';
 import { callGroqText, streamGroqChat } from './groq';
+import { callOpenAIText, callOpenAIVision, streamOpenAIChat } from './openai';
 
 export interface TextLLMRequest {
   systemPrompt?: string;
@@ -32,6 +38,12 @@ export interface VisionLLMRequest {
   signal?: AbortSignal;
 }
 
+export interface VisionLLMResponse {
+  text: string;
+  provider: 'gemini' | 'openai';
+  fallbackFrom?: 'gemini' | 'openai';
+}
+
 export class VisionError extends Error {
   constructor(message: string) {
     super(message);
@@ -39,14 +51,31 @@ export class VisionError extends Error {
   }
 }
 
+const ALL_TEXT_PROVIDERS: LLMProvider[] = ['gemini', 'openai', 'groq'];
+const VISION_PROVIDERS: Array<'gemini' | 'openai'> = ['gemini', 'openai'];
+
 function hasKey(settings: ExtensionSettings, provider: LLMProvider): boolean {
-  return provider === 'gemini'
-    ? Boolean(settings.geminiApiKey.trim())
-    : Boolean(settings.groqApiKey.trim());
+  switch (provider) {
+    case 'gemini':
+      return Boolean(settings.geminiApiKey.trim());
+    case 'openai':
+      return Boolean(settings.openaiApiKey.trim());
+    case 'groq':
+      return Boolean(settings.groqApiKey.trim());
+  }
 }
 
-function alternateProvider(provider: LLMProvider): LLMProvider {
-  return provider === 'gemini' ? 'groq' : 'gemini';
+function buildTextOrder(primary: LLMProvider, autoFallback: boolean): LLMProvider[] {
+  if (!autoFallback) return [primary];
+  return [primary, ...ALL_TEXT_PROVIDERS.filter((p) => p !== primary)];
+}
+
+function buildVisionOrder(primary: LLMProvider, autoFallback: boolean): Array<'gemini' | 'openai'> {
+  if (primary === 'openai') {
+    return autoFallback ? ['openai', 'gemini'] : ['openai'];
+  }
+  // Default Vision priority is Gemini, then OpenAI GPT if autoFallback is enabled
+  return autoFallback ? ['gemini', 'openai'] : ['gemini'];
 }
 
 function invokeText(
@@ -63,6 +92,18 @@ function invokeText(
       responseMimeType: req.jsonMode ? 'application/json' : 'text/plain',
       temperature: req.temperature,
       baseUrl: settings.customApiBaseUrls.gemini,
+      signal: req.signal,
+    });
+  }
+  if (provider === 'openai') {
+    return callOpenAIText({
+      apiKey: settings.openaiApiKey,
+      model: settings.openaiModel,
+      systemPrompt: req.systemPrompt,
+      userPrompt: req.userPrompt,
+      jsonMode: req.jsonMode,
+      temperature: req.temperature,
+      baseUrl: settings.customApiBaseUrls.openai,
       signal: req.signal,
     });
   }
@@ -83,33 +124,34 @@ export async function runTextLLM(
   req: TextLLMRequest
 ): Promise<TextLLMResponse> {
   const primary = settings.provider;
-  const secondary = alternateProvider(primary);
+  const order = buildTextOrder(primary, settings.autoFallback);
+  const configured = order.filter((p) => hasKey(settings, p));
 
-  let primaryError: Error | null = null;
-  if (hasKey(settings, primary)) {
+  if (configured.length === 0) {
+    throw new Error('Добавьте API-ключ Gemini, OpenAI (GPT) или Groq во вкладке «Настройки».');
+  }
+
+  const errors: string[] = [];
+  for (const provider of configured) {
     try {
-      const text = await invokeText(settings, primary, req);
-      return { text, provider: primary };
+      const text = await invokeText(settings, provider, req);
+      return {
+        text,
+        provider,
+        fallbackFrom: provider !== primary ? primary : undefined,
+      };
     } catch (err) {
       if (req.signal?.aborted) throw err;
-      primaryError = err instanceof Error ? err : new Error(String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      errors.push(`${formatProviderName(provider)}: ${msg}`);
     }
-  } else {
-    primaryError = new Error(
-      primary === 'gemini' ? 'Не указан API-ключ Gemini.' : 'Не указан API-ключ Groq.'
-    );
   }
 
-  if (settings.autoFallback && hasKey(settings, secondary)) {
-    const text = await invokeText(settings, secondary, req);
-    return { text, provider: secondary, fallbackFrom: primary };
-  }
-
-  if (!hasKey(settings, primary) && !hasKey(settings, secondary)) {
-    throw new Error('Добавьте API-ключ Gemini или Groq во вкладке «Настройки».');
-  }
-
-  throw primaryError;
+  throw new Error(
+    errors.length === 1
+      ? errors[0]
+      : `Ни один провайдер не ответил. ${errors.join(' | ')}`
+  );
 }
 
 export async function streamChatLLM(
@@ -118,7 +160,12 @@ export async function streamChatLLM(
   onDelta: (chunk: string) => void
 ): Promise<TextLLMResponse> {
   const primary = settings.provider;
-  const secondary = alternateProvider(primary);
+  const order = buildTextOrder(primary, settings.autoFallback);
+  const configured = order.filter((p) => hasKey(settings, p));
+
+  if (configured.length === 0) {
+    throw new Error('Добавьте API-ключ Gemini, OpenAI (GPT) или Groq во вкладке «Настройки».');
+  }
 
   const invokeStream = async (provider: LLMProvider): Promise<string> => {
     let emitted = false;
@@ -139,6 +186,18 @@ export async function streamChatLLM(
           onDelta: wrappedDelta,
         });
       }
+      if (provider === 'openai') {
+        return await streamOpenAIChat({
+          apiKey: settings.openaiApiKey,
+          model: settings.openaiModel,
+          systemPrompt: req.systemPrompt,
+          messages: req.messages,
+          temperature: req.temperature,
+          baseUrl: settings.customApiBaseUrls.openai,
+          signal: req.signal,
+          onDelta: wrappedDelta,
+        });
+      }
       return await streamGroqChat({
         apiKey: settings.groqApiKey,
         model: settings.groqModel,
@@ -150,75 +209,104 @@ export async function streamChatLLM(
         onDelta: wrappedDelta,
       });
     } catch (err) {
-      // Tag whether any content was already streamed so we do not double-stream on fallback
       const wrapped = err instanceof Error ? err : new Error(String(err));
       (wrapped as Error & { emitted?: boolean }).emitted = emitted;
       throw wrapped;
     }
   };
 
-  let primaryError: (Error & { emitted?: boolean }) | null = null;
-  if (hasKey(settings, primary)) {
+  const errors: string[] = [];
+  for (const provider of configured) {
     try {
-      const text = await invokeStream(primary);
-      return { text, provider: primary };
+      const text = await invokeStream(provider);
+      return {
+        text,
+        provider,
+        fallbackFrom: provider !== primary ? primary : undefined,
+      };
     } catch (err) {
       if (req.signal?.aborted) throw err;
-      primaryError = err instanceof Error ? (err as Error & { emitted?: boolean }) : new Error(String(err));
-      if (primaryError.emitted) {
-        throw primaryError;
+      const typed = (err instanceof Error ? err : new Error(String(err))) as Error & { emitted?: boolean };
+      if (typed.emitted) {
+        throw typed;
       }
+      errors.push(`${formatProviderName(provider)}: ${typed.message}`);
     }
-  } else {
-    primaryError = new Error(
-      primary === 'gemini' ? 'Не указан API-ключ Gemini.' : 'Не указан API-ключ Groq.'
-    );
   }
 
-  if (settings.autoFallback && hasKey(settings, secondary)) {
-    const text = await invokeStream(secondary);
-    return { text, provider: secondary, fallbackFrom: primary };
-  }
-
-  if (!hasKey(settings, primary) && !hasKey(settings, secondary)) {
-    throw new Error('Добавьте API-ключ Gemini или Groq во вкладке «Настройки».');
-  }
-
-  throw primaryError;
+  throw new Error(
+    errors.length === 1
+      ? errors[0]
+      : `Ни один провайдер не ответил. ${errors.join(' | ')}`
+  );
 }
 
 /**
- * STRICT Vision mode: ALWAYS uses Gemini Vision with screenshots.
- * Never falls back to Groq or text-only models.
+ * STRICT Vision mode: uses ONLY Vision-capable providers (Gemini and OpenAI GPT).
+ * Never falls back to text-only Groq.
  */
 export async function runVisionLLM(
   settings: ExtensionSettings,
   req: VisionLLMRequest
-): Promise<{ text: string; provider: 'gemini' }> {
-  if (!settings.geminiApiKey.trim()) {
-    throw new VisionError(
-      'Для анализа скриншотов и генерации блока нужен API-ключ Gemini. Откройте «Настройки» и добавьте ключ Gemini (резервный переход на текстовую модель отключён).'
-    );
-  }
+): Promise<VisionLLMResponse> {
   if (!req.imagesBase64 || req.imagesBase64.length === 0) {
     throw new VisionError('Не удалось получить скриншоты блока. Повторите захват элемента на странице.');
   }
 
-  try {
-    const text = await callGeminiVision({
-      apiKey: settings.geminiApiKey,
-      model: settings.geminiModel,
-      systemPrompt: req.systemPrompt,
-      userPrompt: req.userPrompt,
-      imagesBase64: req.imagesBase64,
-      responseMimeType: req.jsonMode ? 'application/json' : 'text/plain',
-      temperature: req.temperature ?? 0.2,
-      baseUrl: settings.customApiBaseUrls.gemini,
-      signal: req.signal,
-    });
-    return { text, provider: 'gemini' };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new VisionError(`Ошибка Gemini Vision: ${message}`);
+  const order = buildVisionOrder(settings.provider, settings.autoFallback);
+  const configured = order.filter((p) => hasKey(settings, p));
+  const fallbackCandidates =
+    configured.length === 0 && settings.autoFallback
+      ? VISION_PROVIDERS.filter((p) => hasKey(settings, p))
+      : configured;
+
+  if (fallbackCandidates.length === 0) {
+    throw new VisionError(
+      'Для анализа скриншотов и генерации блока нужен API-ключ Gemini или OpenAI (GPT). Добавьте ключ во вкладке «Настройки» (резервный переход на текстовую модель Groq отключён).'
+    );
   }
+
+  const primaryVision = fallbackCandidates[0];
+  const errors: string[] = [];
+
+  for (const provider of fallbackCandidates) {
+    try {
+      const text =
+        provider === 'gemini'
+          ? await callGeminiVision({
+              apiKey: settings.geminiApiKey,
+              model: settings.geminiModel,
+              systemPrompt: req.systemPrompt,
+              userPrompt: req.userPrompt,
+              imagesBase64: req.imagesBase64,
+              responseMimeType: req.jsonMode ? 'application/json' : 'text/plain',
+              temperature: req.temperature ?? 0.2,
+              baseUrl: settings.customApiBaseUrls.gemini,
+              signal: req.signal,
+            })
+          : await callOpenAIVision({
+              apiKey: settings.openaiApiKey,
+              model: settings.openaiModel,
+              systemPrompt: req.systemPrompt,
+              userPrompt: req.userPrompt,
+              imagesBase64: req.imagesBase64,
+              jsonMode: req.jsonMode,
+              temperature: req.temperature ?? 0.2,
+              baseUrl: settings.customApiBaseUrls.openai,
+              signal: req.signal,
+            });
+
+      return {
+        text,
+        provider,
+        fallbackFrom: provider !== primaryVision ? primaryVision : undefined,
+      };
+    } catch (err) {
+      if (req.signal?.aborted) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      errors.push(`${formatProviderName(provider)} Vision: ${msg}`);
+    }
+  }
+
+  throw new VisionError(`Ошибка Vision-режима: ${errors.join(' | ')}`);
 }

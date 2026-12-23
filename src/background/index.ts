@@ -25,6 +25,7 @@ import { importBlockToCms } from './cms';
 import { handleContextMenuClick, registerContextMenus } from './contextMenus';
 import { testGeminiKey } from './llm/gemini';
 import { testGroqKey } from './llm/groq';
+import { testOpenAIKey } from './llm/openai';
 import {
   buildBlockRecreatePrompt,
   buildChatSystemPrompt,
@@ -462,7 +463,7 @@ async function handleMessage(
     }
 
     case 'TEST_PROVIDER_KEY': {
-      const provider = message.provider as 'gemini' | 'groq';
+      const provider = message.provider as 'gemini' | 'openai' | 'groq';
       const apiKey = String(message.apiKey ?? '');
       const settings = await getSettings();
       if (provider === 'gemini') {
@@ -471,6 +472,14 @@ async function handleMessage(
           apiKey,
           model,
           baseUrl: settings.customApiBaseUrls.gemini,
+        });
+      }
+      if (provider === 'openai') {
+        const model = (message.model as typeof settings.openaiModel) || settings.openaiModel;
+        return await testOpenAIKey({
+          apiKey,
+          model,
+          baseUrl: settings.customApiBaseUrls.openai,
         });
       }
       const model = (message.model as typeof settings.groqModel) || settings.groqModel;

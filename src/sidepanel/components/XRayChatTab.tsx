@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, FileSearch, Highlighter, Loader2, Send, Square, Trash2 } from 'lucide-react';
 import { getPageState, savePageState } from '../../shared/storage';
-import type {
-  ChatMessage,
-  ChatPortIncoming,
-  ExtractedPage,
-  PendingChatSelection,
-  XRayResult,
+import {
+  formatProviderName,
+  type ChatMessage,
+  type ChatPortIncoming,
+  type ExtractedPage,
+  type PendingChatSelection,
+  type XRayResult,
 } from '../../shared/types';
 import { getProtectedReason } from '../../shared/url';
 import { extractFromTab, highlightQuoteInTab } from '../helpers';
@@ -405,8 +406,8 @@ export function XRayChatTab({
               )}
 
               <div className="text-[10.5px]" style={{ color: 'var(--muted)' }}>
-                Провайдер: {xray.provider === 'gemini' ? 'Gemini' : 'Groq'}
-                {xray.fallbackFrom ? ` (авто-переключение с ${xray.fallbackFrom === 'gemini' ? 'Gemini' : 'Groq'})` : ''}
+                Провайдер: {formatProviderName(xray.provider)}
+                {xray.fallbackFrom ? ` (авто-переключение с ${formatProviderName(xray.fallbackFrom)})` : ''}
               </div>
             </div>
           )}
@@ -486,8 +487,8 @@ export function XRayChatTab({
                 )}
                 {msg.role === 'assistant' && msg.provider && (
                   <div className="text-[10px] mt-1.5" style={{ color: 'var(--muted)' }}>
-                    {msg.provider === 'gemini' ? 'Gemini' : 'Groq'}
-                    {msg.fallbackFrom ? ` (fallback с ${msg.fallbackFrom})` : ''}
+                    {formatProviderName(msg.provider)}
+                    {msg.fallbackFrom ? ` (fallback с ${formatProviderName(msg.fallbackFrom)})` : ''}
                   </div>
                 )}
               </div>

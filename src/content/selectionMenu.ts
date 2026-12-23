@@ -1,9 +1,11 @@
 import { getSettings, isDomainEnabled, SETTINGS_KEY } from '../shared/storage';
-import type {
-  ExtensionSettings,
-  SelectionActionResponse,
-  SelectionActionType,
-  TranslateLang,
+import {
+  formatProviderName,
+  type ExtensionSettings,
+  type LLMProvider,
+  type SelectionActionResponse,
+  type SelectionActionType,
+  type TranslateLang,
 } from '../shared/types';
 import { getHostname } from '../shared/url';
 
@@ -599,9 +601,9 @@ export class SelectionMenuController {
     if (provider) {
       const meta = document.createElement('div');
       meta.className = 'sr-meta';
-      const provName = provider === 'gemini' ? 'Gemini' : 'Groq';
+      const provName = formatProviderName(provider as LLMProvider);
       meta.textContent = fallbackFrom
-        ? `Ответ: ${provName} (авто-переключение с ${fallbackFrom === 'gemini' ? 'Gemini' : 'Groq'})`
+        ? `Ответ: ${provName} (авто-переключение с ${formatProviderName(fallbackFrom as LLMProvider)})`
         : `Ответ: ${provName}`;
       body.appendChild(meta);
     }

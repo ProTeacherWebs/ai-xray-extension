@@ -4,6 +4,7 @@ import type {
   ExtensionSettings,
   GeminiModel,
   LLMProvider,
+  OpenAIModel,
   ProviderTestResult,
   TranslateLang,
 } from '../../shared/types';
@@ -17,6 +18,7 @@ interface SettingsTabProps {
 
 export function SettingsTab({ settings, activeTabUrl, onUpdateSettings }: SettingsTabProps) {
   const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [showOpenAIKey, setShowOpenAIKey] = useState(false);
   const [showGroqKey, setShowGroqKey] = useState(false);
   const [showCmsToken, setShowCmsToken] = useState(false);
 
@@ -45,8 +47,18 @@ export function SettingsTab({ settings, activeTabUrl, onUpdateSettings }: Settin
   const handleTestKey = async (provider: LLMProvider) => {
     setTestingProvider(provider);
     try {
-      const apiKey = provider === 'gemini' ? settings.geminiApiKey : settings.groqApiKey;
-      const model = provider === 'gemini' ? settings.geminiModel : settings.groqModel;
+      const apiKey =
+        provider === 'gemini'
+          ? settings.geminiApiKey
+          : provider === 'openai'
+            ? settings.openaiApiKey
+            : settings.groqApiKey;
+      const model =
+        provider === 'gemini'
+          ? settings.geminiModel
+          : provider === 'openai'
+            ? settings.openaiModel
+            : settings.groqModel;
       const res = (await chrome.runtime.sendMessage({
         type: 'TEST_PROVIDER_KEY',
         provider,
@@ -74,15 +86,21 @@ export function SettingsTab({ settings, activeTabUrl, onUpdateSettings }: Settin
       {/* Provider Switch */}
       <section className="sr-card p-3 space-y-2.5">
         <h2 className="text-[13px] font-semibold m-0">LLM-провайдер</h2>
-        <div className="grid grid-cols-2 gap-2">
-          {(['gemini', 'groq'] as LLMProvider[]).map((prov) => (
+        <div className="grid grid-cols-3 gap-1.5">
+          {(
+            [
+              { id: 'gemini', label: 'Gemini', hint: 'Vision + Text' },
+              { id: 'openai', label: 'OpenAI GPT', hint: 'Vision + Text' },
+              { id: 'groq', label: 'Groq', hint: 'Text' },
+            ] as const
+          ).map((prov) => (
             <button
-              key={prov}
+              key={prov.id}
               type="button"
-              onClick={() => void onUpdateSettings({ provider: prov })}
-              className="p-2 rounded-lg border text-[12.5px] font-semibold text-center"
+              onClick={() => void onUpdateSettings({ provider: prov.id })}
+              className="p-2 rounded-lg border text-center"
               style={
-                settings.provider === prov
+                settings.provider === prov.id
                   ? {
                       borderColor: 'var(--accent)',
                       background: 'var(--accent-soft)',
@@ -95,7 +113,8 @@ export function SettingsTab({ settings, activeTabUrl, onUpdateSettings }: Settin
                     }
               }
             >
-              {prov === 'gemini' ? 'Gemini (Vision + Text)' : 'Groq (Text)'}
+              <div className="text-[12px] font-semibold leading-tight">{prov.label}</div>
+              <div className="text-[9.5px] opacity-80 mt-0.5">{prov.hint}</div>
             </button>
           ))}
         </div>
@@ -108,8 +127,7 @@ export function SettingsTab({ settings, activeTabUrl, onUpdateSettings }: Settin
             className="mt-0.5"
           />
           <span>
-            Авто-переключение (fallback) для текстовых задач при ошибке или отсутствии ключа.
-            Захват блоков всегда использует только Gemini Vision.
+            Авто-переключение (fallback): если выбранный провайдер не отвечает или ключ не задан, автоматически подгружается следующий рабочий (текст: Gemini, OpenAI GPT, Groq; захват блоков Vision: Gemini и OpenAI GPT).
           </span>
         </label>
       </section>
@@ -189,6 +207,87 @@ export function SettingsTab({ settings, activeTabUrl, onUpdateSettings }: Settin
               {testResults.gemini.ok
                 ? `Ключ работает (${testResults.gemini.latencyMs} мс)`
                 : testResults.gemini.error}
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* OpenAI (GPT) Settings */}
+      <section className="sr-card p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[12.5px] font-semibold m-0">OpenAI (GPT)</h3>
+          <span className="text-[10.5px]" style={{ color: 'var(--muted)' }}>
+            Текст + Vision
+          </span>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="openai-key" className="block text-[11.5px] font-medium">
+            API-ключ OpenAI
+          </label>
+          <div className="flex gap-1.5">
+            <input
+              id="openai-key"
+              type={showOpenAIKey ? 'text' : 'password'}
+              value={settings.openaiApiKey}
+              onChange={(e) => void onUpdateSettings({ openaiApiKey: e.target.value })}
+              placeholder="sk-..."
+              className="sr-input flex-1"
+            />
+            <button
+              type="button"
+              onClick={() => setShowOpenAIKey((v) => !v)}
+              className="sr-btn-secondary !px-2.5"
+              aria-label={showOpenAIKey ? 'Скрыть ключ OpenAI' : 'Показать ключ OpenAI'}
+            >
+              {showOpenAIKey ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="openai-model" className="block text-[11.5px] font-medium">
+            Модель GPT
+          </label>
+          <select
+            id="openai-model"
+            value={settings.openaiModel}
+            onChange={(e) => void onUpdateSettings({ openaiModel: e.target.value as OpenAIModel })}
+            className="sr-input"
+          >
+            <option value="gpt-4o-mini">gpt-4o-mini</option>
+            <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+            <option value="gpt-4o">gpt-4o</option>
+          </select>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleTestKey('openai')}
+          disabled={testingProvider === 'openai' || !settings.openaiApiKey.trim()}
+          className="sr-btn-secondary w-full"
+        >
+          {testingProvider === 'openai' && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+          Проверить ключ OpenAI
+        </button>
+
+        {testResults.openai && (
+          <div
+            className="flex items-start gap-1.5 p-2 rounded-lg text-[11.5px]"
+            style={{
+              background: testResults.openai.ok ? 'var(--good-bg)' : 'var(--bad-bg)',
+              color: testResults.openai.ok ? 'var(--good-ink)' : 'var(--bad-ink)',
+            }}
+          >
+            {testResults.openai.ok ? (
+              <CheckCircle2 size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+            ) : (
+              <XCircle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+            )}
+            <span>
+              {testResults.openai.ok
+                ? `Ключ работает (${testResults.openai.latencyMs} мс)`
+                : testResults.openai.error}
             </span>
           </div>
         )}

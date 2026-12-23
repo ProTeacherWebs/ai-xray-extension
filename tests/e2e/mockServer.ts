@@ -369,6 +369,10 @@ export async function startMockServer(): Promise<MockServerHandle> {
 
     // Mock Gemini generateContent (text + Vision)
     if (pathname.startsWith('/mock-gemini/v1beta/models/') && pathname.includes(':generateContent')) {
+      if (reqUrl.searchParams.get('key') === 'fail-key') {
+        sendJson(res, { error: { message: 'simulated gemini outage' } }, 503);
+        return;
+      }
       const body = await readJsonBody(req);
       const contents = (body.contents as Array<{ parts?: Array<{ text?: string; inline_data?: { mime_type?: string; data?: string } }> }>) || [];
       const parts = contents[0]?.parts || [];
@@ -462,6 +466,46 @@ export async function startMockServer(): Promise<MockServerHandle> {
 
       sendJson(res, {
         candidates: [{ content: { parts: [{ text: replyText }] } }],
+      });
+      return;
+    }
+
+    // Mock OpenAI (GPT) API
+    if (pathname === '/mock-openai/v1/chat/completions') {
+      if (req.headers.authorization === 'Bearer fail-key') {
+        sendJson(res, { error: { message: 'simulated openai outage' } }, 503);
+        return;
+      }
+      const body = await readJsonBody(req);
+      const messages = (body.messages as Array<{ content?: unknown }>) || [];
+      const textPrompt = messages
+        .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+        .join('\n');
+
+      let replyText = 'OK';
+      if (textPrompt.includes('"keyFacts"')) {
+        replyText = JSON.stringify({
+          summary: 'Резервный рентген через OpenAI GPT: договор CloudFlow Pro с автопродлением.',
+          keyFacts: [
+            { text: 'Тариф Pro стоит 290 000 сум/мес', quote: 'Базовая стоимость тарифа составляет 290 000 сум/мес' },
+            { text: 'Доступно 100 ГБ SSD', quote: 'Хранилище 100 ГБ SSD' },
+            { text: 'Автопродление каждый год', quote: 'Подписка продлевается автоматически на следующий год' },
+            { text: 'Отмена требуется за 14 дней', quote: 'если отмена не оформлена за 14 дней' },
+            { text: 'Штраф за расторжение 30%', quote: 'Штраф за досрочное расторжение составляет 30%' },
+          ],
+          risks: [
+            {
+              title: 'Автопродление договора',
+              description: 'Деньги спишутся автоматически без подтверждения.',
+              severity: 'high',
+              quote: 'Подписка продлевается автоматически на следующий год',
+            },
+          ],
+        });
+      }
+
+      sendJson(res, {
+        choices: [{ message: { content: replyText } }],
       });
       return;
     }

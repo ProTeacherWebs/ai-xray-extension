@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   autoFallback: true,
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash',
+  openaiApiKey: '',
+  openaiModel: 'gpt-4o-mini',
   groqApiKey: '',
   groqModel: 'openai/gpt-oss-120b',
   selectionMenuEnabled: true,

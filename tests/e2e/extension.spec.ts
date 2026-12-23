@@ -45,6 +45,8 @@ async function seedExtensionSettings(
           autoFallback: true,
           geminiApiKey: 'test-gemini-key',
           geminiModel: 'gemini-2.5-flash',
+          openaiApiKey: 'sk-test-openai-key',
+          openaiModel: 'gpt-4o-mini',
           groqApiKey: 'test-groq-key',
           groqModel: 'openai/gpt-oss-120b',
           selectionMenuEnabled: true,
@@ -55,6 +57,7 @@ async function seedExtensionSettings(
           cmsToken: 'secret-cms-token',
           customApiBaseUrls: {
             gemini: `${apiBase}/mock-gemini/v1beta`,
+            openai: `${apiBase}/mock-openai/v1`,
             groq: `${apiBase}/mock-groq/openai/v1`,
           },
         },
@@ -147,7 +150,8 @@ test.describe('SiteRay MV3 Extension E2E', () => {
     await panel.waitForTimeout(150);
 
     // Run 30-second X-Ray
-    await panel.getByRole('button', { name: 'Рентген', exact: true }).click();
+    // Clear saved X-Ray for /contract so button reads "Рентген" or click "Обновить"
+    await panel.getByRole('button', { name: /^(Рентген|Обновить)$/ }).click();
     await expect(panel.getByText('CloudFlow Pro с автопродлением')).toBeVisible({ timeout: 10000 });
     await expect(panel.getByText('Ключевые факты (5)')).toBeVisible();
     await expect(panel.getByText('Скрытое автопродление')).toBeVisible();
@@ -276,5 +280,39 @@ test.describe('SiteRay MV3 Extension E2E', () => {
 
     await panel.close();
     await darkPage.close();
+  });
+
+  test('5. Settings switches all 3 providers, tests OpenAI key and auto-falls back from failing Gemini to OpenAI GPT', async () => {
+    const contentPage = await context.newPage();
+    await contentPage.goto(`${mockServer.baseUrl}/contract`);
+    await contentPage.waitForLoadState('networkidle');
+
+    const panel = await seedExtensionSettings(context, extensionId, mockServer.baseUrl);
+    await panel.getByRole('tab', { name: 'Настройки' }).click();
+
+    // Switch through all 3 providers
+    await panel.getByRole('button', { name: /OpenAI GPT/ }).click();
+    await expect(panel.locator('header')).toContainText('OpenAI GPT');
+
+    // Verify OpenAI key test button works against mock server
+    await panel.getByRole('button', { name: 'Проверить ключ OpenAI' }).click();
+    await expect(panel.getByText(/Ключ работает/)).toBeVisible({ timeout: 10000 });
+
+    // Switch back to Gemini and set failing key so fallback to OpenAI GPT triggers automatically
+    await panel.getByRole('button', { name: /Gemini.*Vision \+ Text/ }).click();
+    await panel.getByLabel('API-ключ Gemini').fill('fail-key');
+
+    // Run X-Ray on /contract and assert automatic fallback to OpenAI GPT
+    await panel.getByRole('tab', { name: 'Рентген' }).click();
+    await contentPage.bringToFront();
+    await panel.waitForTimeout(150);
+
+    // Clear saved X-Ray for /contract so button reads "Рентген" or click "Обновить"
+    await panel.getByRole('button', { name: /^(Рентген|Обновить)$/ }).click();
+    await expect(panel.getByText('Резервный рентген через OpenAI GPT')).toBeVisible({ timeout: 10000 });
+    await expect(panel.getByText('Провайдер: OpenAI GPT (авто-переключение с Gemini)')).toBeVisible();
+
+    await panel.close();
+    await contentPage.close();
   });
 });
